@@ -349,7 +349,7 @@ Solutions:
     UseSFC: false, UseUniversalArgs: true}
   Kernel: true
   LDSSegInterleaveOffsets: null
-  LDSSegmentBRotate: 0
+  LDSSegmentRotate: 0
   LDSTrInst: true
   LDSTrStoreShuffle: 0
   LSCA: 32
@@ -614,7 +614,7 @@ Solutions:
     UseSFC: false, UseUniversalArgs: true}
   Kernel: true
   LDSSegInterleaveOffsets: null
-  LDSSegmentBRotate: 0
+  LDSSegmentRotate: 0
   LDSTrInst: true
   LDSTrStoreShuffle: 0
   LSCA: 128
@@ -880,7 +880,7 @@ Solutions:
     UseSFC: false, UseUniversalArgs: true}
   Kernel: true
   LDSSegInterleaveOffsets: null
-  LDSSegmentBRotate: 0
+  LDSSegmentRotate: 0
   LDSTrInst: true
   LDSTrStoreShuffle: 0
   LSCA: 64
@@ -1146,7 +1146,7 @@ Solutions:
     UseSFC: false, UseUniversalArgs: true}
   Kernel: true
   LDSSegInterleaveOffsets: null
-  LDSSegmentBRotate: 0
+  LDSSegmentRotate: 0
   LDSTrInst: true
   LDSTrStoreShuffle: 0
   LSCA: 128
@@ -1412,7 +1412,7 @@ Solutions:
     UseSFC: false, UseUniversalArgs: true}
   Kernel: true
   LDSSegInterleaveOffsets: null
-  LDSSegmentBRotate: 0
+  LDSSegmentRotate: 0
   LDSTrInst: true
   LDSTrStoreShuffle: 0
   LSCA: 64
@@ -1678,7 +1678,7 @@ Solutions:
     UseSFC: false, UseUniversalArgs: true}
   Kernel: true
   LDSSegInterleaveOffsets: null
-  LDSSegmentBRotate: 0
+  LDSSegmentRotate: 0
   LDSTrInst: true
   LDSTrStoreShuffle: 0
   LSCA: 64
@@ -1944,7 +1944,7 @@ Solutions:
     UseSFC: false, UseUniversalArgs: true}
   Kernel: true
   LDSSegInterleaveOffsets: null
-  LDSSegmentBRotate: 0
+  LDSSegmentRotate: 0
   LDSTrInst: true
   LDSTrStoreShuffle: 0
   LSCA: 128
@@ -2212,7 +2212,7 @@ Solutions:
     UseSFC: false, UseUniversalArgs: true}
   Kernel: true
   LDSSegInterleaveOffsets: null
-  LDSSegmentBRotate: 0
+  LDSSegmentRotate: 0
   LDSTrInst: true
   LDSTrStoreShuffle: 0
   LSCA: 128
@@ -2481,7 +2481,7 @@ Solutions:
     UseSFC: false, UseUniversalArgs: true}
   Kernel: true
   LDSSegInterleaveOffsets: null
-  LDSSegmentBRotate: 0
+  LDSSegmentRotate: 0
   LDSTrInst: true
   LDSTrStoreShuffle: 0
   LSCA: 128
@@ -2750,7 +2750,7 @@ Solutions:
     UseSFC: false, UseUniversalArgs: true}
   Kernel: true
   LDSSegInterleaveOffsets: null
-  LDSSegmentBRotate: 0
+  LDSSegmentRotate: 0
   LDSTrInst: true
   LDSTrStoreShuffle: 0
   LSCA: 256
@@ -3019,7 +3019,7 @@ Solutions:
     UseSFC: false, UseUniversalArgs: true}
   Kernel: true
   LDSSegInterleaveOffsets: null
-  LDSSegmentBRotate: 0
+  LDSSegmentRotate: 0
   LDSTrInst: true
   LDSTrStoreShuffle: 0
   LSCA: 64
@@ -3288,7 +3288,7 @@ Solutions:
     UseSFC: false, UseUniversalArgs: true}
   Kernel: true
   LDSSegInterleaveOffsets: null
-  LDSSegmentBRotate: 0
+  LDSSegmentRotate: 0
   LDSTrInst: true
   LDSTrStoreShuffle: 0
   LSCA: 128
@@ -3557,7 +3557,7 @@ Solutions:
     UseSFC: false, UseUniversalArgs: true}
   Kernel: true
   LDSSegInterleaveOffsets: null
-  LDSSegmentBRotate: 0
+  LDSSegmentRotate: 0
   LDSTrInst: true
   LDSTrStoreShuffle: 0
   LSCA: 256
@@ -3826,7 +3826,7 @@ Solutions:
     UseSFC: false, UseUniversalArgs: true}
   Kernel: true
   LDSSegInterleaveOffsets: null
-  LDSSegmentBRotate: 0
+  LDSSegmentRotate: 0
   LDSTrInst: true
   LDSTrStoreShuffle: 0
   LSCA: 256
@@ -4095,7 +4095,7 @@ Solutions:
     UseSFC: false, UseUniversalArgs: true}
   Kernel: true
   LDSSegInterleaveOffsets: null
-  LDSSegmentBRotate: 0
+  LDSSegmentRotate: 0
   LDSTrInst: true
   LDSTrStoreShuffle: 0
   LSCA: 256
@@ -4363,7 +4363,7 @@ Solutions:
     UseSFC: false, UseUniversalArgs: true}
   Kernel: true
   LDSSegInterleaveOffsets: null
-  LDSSegmentBRotate: 0
+  LDSSegmentRotate: 0
   LDSTrInst: true
   LDSTrStoreShuffle: 0
   LSCA: 128
@@ -4632,7 +4632,7 @@ Solutions:
     UseSFC: false, UseUniversalArgs: true}
   Kernel: true
   LDSSegInterleaveOffsets: null
-  LDSSegmentBRotate: 0
+  LDSSegmentRotate: 0
   LDSTrInst: true
   LDSTrStoreShuffle: 0
   LSCA: 128
@@ -4901,7 +4901,7 @@ Solutions:
     UseSFC: false, UseUniversalArgs: true}
   Kernel: true
   LDSSegInterleaveOffsets: null
-  LDSSegmentBRotate: 0
+  LDSSegmentRotate: 0
   LDSTrInst: true
   LDSTrStoreShuffle: 0
   LSCA: 256
@@ -5170,7 +5170,7 @@ Solutions:
     UseSFC: false, UseUniversalArgs: true}
   Kernel: true
   LDSSegInterleaveOffsets: null
-  LDSSegmentBRotate: 0
+  LDSSegmentRotate: 0
   LDSTrInst: true
   LDSTrStoreShuffle: 0
   LSCA: 128

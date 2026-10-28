@@ -60,7 +60,7 @@ ALLOWED = [
     # LDSSegmentInterleave / B-rotate on swizzle-B
     _c("lsi_span", VectorWidthA=2, VectorWidthB=2, LDSSegmentInterleave=1),
     _c("lsi_vidx", wt=(2, 4), VectorWidthA=2, VectorWidthB=2, LDSSegmentInterleave=1),
-    _c("lsi_vidx_brot", wt=(2, 4), VectorWidthA=2, VectorWidthB=2, LDSSegmentInterleave=1, LDSSegmentBRotate=1),
+    _c("lsi_vidx_brot", wt=(2, 4), VectorWidthA=2, VectorWidthB=2, LDSSegmentInterleave=1, LDSSegmentRotate=1),
     # LSI on swizzle-A (A must be coarse: VWA == MIWaveTile[0], so VWA > 1 with the iterate-mode pad) and A+B
     _c("lsi_A", side="A", VectorWidthA=2, VectorWidthB=2, LDSSegmentInterleave=1),
     # ... with F4 data (validated end to end on real HW: F4 and MXF4, VWA 2 and 4)
@@ -70,7 +70,7 @@ ALLOWED = [
     _c("lsi_B_mxf4", dtype="mxf4", VectorWidthA=2, VectorWidthB=2, LDSSegmentInterleave=1),
     _c("lsi_AB_mxf4", side="AB", dtype="mxf4", VectorWidthA=2, VectorWidthB=2, LDSSegmentInterleave=1),
     _c("lsi_B_mxf4_brot", dtype="mxf4", wt=(2, 4), VectorWidthA=2, VectorWidthB=2, LDSSegmentInterleave=1,
-       LDSSegmentBRotate=1),
+       LDSSegmentRotate=1),
     _c("lsi_B_mxf4_32x16", dtype="mxf4", VectorWidthA=2, VectorWidthB=2, LDSSegmentInterleave=1, miMN=(32, 16)),
     _c("lsi_B_mxf4_32x16_vidx", dtype="mxf4", wt=(2, 4), VectorWidthA=2, VectorWidthB=2, LDSSegmentInterleave=1,
        miMN=(32, 16)),
@@ -112,7 +112,7 @@ REJECTED = [
     (_c("lsi_B_straddle", wt=(2, 6), VectorWidthA=2, VectorWidthB=2, LDSSegmentInterleave=1),
      "swizzle-B LSI: a vIdx group straddles an LDS component"),
     (_c("brot_A", side="A", wt=(2, 4), VectorWidthA=2, VectorWidthB=2, LDSSegmentInterleave=1,
-        LDSSegmentBRotate=1), "SwizzleTensorA not supported"),
+        LDSSegmentRotate=1), "SwizzleTensorA not supported"),
     (_c("lsi_A_vwa1", side="A", LDSSegmentInterleave=1), "A: VWA must be WaveTileA"),
 ]
 

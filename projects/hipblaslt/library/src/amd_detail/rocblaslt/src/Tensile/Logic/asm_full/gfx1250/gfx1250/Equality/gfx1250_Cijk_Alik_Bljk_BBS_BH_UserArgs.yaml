@@ -322,7 +322,7 @@ Solutions:
     UseSFC: false, UseUniversalArgs: true}
   Kernel: true
   LDSSegInterleaveOffsets: {ldsBaseB: 33024, writeStrideBytes: 66304, footprintPacked: true}
-  LDSSegmentBRotate: 0
+  LDSSegmentRotate: 0
   LDSSegmentInterleave: 1
   LDSTrStoreShuffle: 0
   LSCA: 128
@@ -560,7 +560,7 @@ Solutions:
     UseSFC: false, UseUniversalArgs: true}
   Kernel: true
   LDSSegInterleaveOffsets: null
-  LDSSegmentBRotate: 0
+  LDSSegmentRotate: 0
   LDSTrStoreShuffle: 0
   LSCA: 128
   LSCB: 128
@@ -823,7 +823,7 @@ Solutions:
     UseSFC: false, UseUniversalArgs: true}
   Kernel: true
   LDSSegInterleaveOffsets: null
-  LDSSegmentBRotate: 0
+  LDSSegmentRotate: 0
   LDSTrStoreShuffle: 0
   LSCA: 256
   LSCB: 256
@@ -1092,7 +1092,7 @@ Solutions:
     UseSFC: false, UseUniversalArgs: true}
   Kernel: true
   LDSSegInterleaveOffsets: null
-  LDSSegmentBRotate: 0
+  LDSSegmentRotate: 0
   LDSTrStoreShuffle: 0
   LSCA: 128
   LSCB: 128
@@ -1364,7 +1364,7 @@ Solutions:
     UseSFC: false, UseUniversalArgs: true}
   Kernel: true
   LDSSegInterleaveOffsets: null
-  LDSSegmentBRotate: 0
+  LDSSegmentRotate: 0
   LDSTrStoreShuffle: 0
   LSCA: 128
   LSCB: 128
@@ -1636,7 +1636,7 @@ Solutions:
     UseSFC: false, UseUniversalArgs: true}
   Kernel: true
   LDSSegInterleaveOffsets: null
-  LDSSegmentBRotate: 0
+  LDSSegmentRotate: 0
   LDSTrStoreShuffle: 0
   LSCA: 128
   LSCB: 128
@@ -1908,7 +1908,7 @@ Solutions:
     UseSFC: false, UseUniversalArgs: true}
   Kernel: true
   LDSSegInterleaveOffsets: null
-  LDSSegmentBRotate: 0
+  LDSSegmentRotate: 0
   LDSTrStoreShuffle: 0
   LSCA: 128
   LSCB: 128
@@ -2180,7 +2180,7 @@ Solutions:
     UseSFC: false, UseUniversalArgs: true}
   Kernel: true
   LDSSegInterleaveOffsets: null
-  LDSSegmentBRotate: 0
+  LDSSegmentRotate: 0
   LDSTrStoreShuffle: 0
   LSCA: 128
   LSCB: 128
@@ -2452,7 +2452,7 @@ Solutions:
     UseSFC: false, UseUniversalArgs: true}
   Kernel: true
   LDSSegInterleaveOffsets: null
-  LDSSegmentBRotate: 0
+  LDSSegmentRotate: 0
   LDSTrStoreShuffle: 0
   LSCA: 128
   LSCB: 128

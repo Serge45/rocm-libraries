@@ -20,7 +20,7 @@ Key differences vs gfx950 (MFMA) profiles:
   * No MIArchVgpr (auto-forced True under WMMA).
   * PrefetchGlobalRead capped at [1,2] (PGR>=3 needs DirectToLds).
   * Misc gfx1250 specific optimizations - ClusterDim, LDSSegmentInterleave,
-    LDSSegmentBRotate (B-side LDS segment conflict elimination).
+    LDSSegmentRotate (B-side LDS segment conflict elimination).
 """
 
 from typing import List, Optional
@@ -138,14 +138,14 @@ class GFX1250Params(BaseOptimizationParams):
         # Separates A/B operand halves into different 64K LDS segments to
         # eliminate read-port conflicts. Codegen rejects incompatible MIs.
         # ---
-        # AIHPBLAS-5252: since LDSSegmentBRotate is forced to 0, 
+        # AIHPBLAS-5252: since LDSSegmentRotate is forced to 0, 
         # LDSSegmentInterleave should be set to 0 as well to generate valid kernels.
         return self._make_param("LDSSegmentInterleave", [0])
 
     @param
     def lds_segment_b_rotate(self, ctx: SizeContext) -> Optional[ForkParameter]:
-        # AIHPBLAS-5252: force LDSSegmentBRotate to 0.
-        return self._make_param("LDSSegmentBRotate", [0])
+        # AIHPBLAS-5252: force LDSSegmentRotate to 0.
+        return self._make_param("LDSSegmentRotate", [0])
 
     @param
     def schedule_iter_alg(self, ctx: SizeContext) -> ForkParameter:
@@ -1024,10 +1024,10 @@ class GFX1250GAParams(GFX1250GAOrigamiPolicy, BaseOptimizationParams):
 
     @param
     def lds_segment_interleave(self, ctx: SizeContext) -> ForkParameter:
-        """[0, 1]; independent of LDSSegmentBRotate, which stays pinned to 0.
+        """[0, 1]; independent of LDSSegmentRotate, which stays pinned to 0.
 
-        AIHPBLAS-5252 is about LDSSegmentBRotate=1 only, which Tensile rejects
-        on StreamK. LDSSegmentInterleave=1 with LDSSegmentBRotate=0 builds on
+        AIHPBLAS-5252 is about LDSSegmentRotate=1 only, which Tensile rejects
+        on StreamK. LDSSegmentInterleave=1 with LDSSegmentRotate=0 builds on
         StreamK as well, and TensileLite builds the paired LDS layouts for
         StreamK / persistent kernels too.
 
@@ -1043,8 +1043,8 @@ class GFX1250GAParams(GFX1250GAOrigamiPolicy, BaseOptimizationParams):
 
     @param
     def lds_segment_b_rotate(self, ctx: SizeContext) -> ForkParameter:
-        # AIHPBLAS-5252: force LDSSegmentBRotate to 0.
-        return self._make_param("LDSSegmentBRotate", [0])
+        # AIHPBLAS-5252: force LDSSegmentRotate to 0.
+        return self._make_param("LDSSegmentRotate", [0])
 
     # TDMPlusLdsBuf: DO NOT ENABLE (MI455X Sep-7 warning — cross-wave RAW race).
     # Tensile unconditionally forces to 0 (Solution.py L6246). Omitted.

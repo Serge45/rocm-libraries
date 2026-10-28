@@ -100,7 +100,7 @@ def simulate(sol, tc, sizeFree, sizeK, wg):
     miK = sol["MatrixInstK"]
     tile01 = 0 if tc == "A" else 1
     wgM, wgN = sol["MIWaveGroup"]
-    brot = tc == "B" and sol.get("LDSSegmentBRotate")
+    brot = tc == "B" and sol.get("LDSSegmentRotate")
     spans = bool(seg) and g.vw * mi * g.stack >= g.macroTile // numComp and not seg.get("bBaseline")
     compNO = None
     if seg and not spans and g.waveTile // g.vw > 1:
@@ -193,7 +193,7 @@ CASES = [
     _c("B_f8_lsi_span", "B", "f8", VectorWidthA=2, VectorWidthB=2, LDSSegmentInterleave=1),
     _c("B_f8_lsi_vidx", "B", "f8", wt=(2, 4), VectorWidthA=2, VectorWidthB=2, LDSSegmentInterleave=1),
     _c("B_f8_lsi_vidx_brot", "B", "f8", wt=(2, 4), VectorWidthA=2, VectorWidthB=2,
-       LDSSegmentInterleave=1, LDSSegmentBRotate=1),
+       LDSSegmentInterleave=1, LDSSegmentRotate=1),
     _c("B_f8_lsi_wt8", "B", "f8", wt=(2, 8), VectorWidthA=2, VectorWidthB=2, LDSSegmentInterleave=1),
     _c("A_f8_lsi", "A", "f8", VectorWidthA=2, VectorWidthB=2, LDSSegmentInterleave=1),
     _c("A_f8_lsi_wt4", "A", "f8", wt=(4, 2), VectorWidthA=4, VectorWidthB=2, LDSSegmentInterleave=1),
@@ -201,7 +201,7 @@ CASES = [
     _c("B_f4_lsi_span", "B", "f4", VectorWidthA=2, VectorWidthB=2, LDSSegmentInterleave=1),
     _c("B_mxf4_lsi_vidx", "B", "mxf4", wt=(2, 4), VectorWidthA=2, VectorWidthB=2, LDSSegmentInterleave=1),
     _c("B_mxf4_lsi_vidx_brot", "B", "mxf4", wt=(2, 4), VectorWidthA=2, VectorWidthB=2,
-       LDSSegmentInterleave=1, LDSSegmentBRotate=1),
+       LDSSegmentInterleave=1, LDSSegmentRotate=1),
     _c("AB_mxf4_lsi", "AB", "mxf4", VectorWidthA=2, VectorWidthB=2, LDSSegmentInterleave=1),
     _c("AB_f4_lsi_vidx", "AB", "f4", wt=(2, 4), VectorWidthA=2, VectorWidthB=2, LDSSegmentInterleave=1),
     _c("A_f4_lsi", "A", "f4", VectorWidthA=2, VectorWidthB=2, LDSSegmentInterleave=1),
@@ -211,7 +211,7 @@ CASES = [
     _c("A_bf16_lsi_window", "A", "bf16", DepthU=512, VectorWidthA=2, LDSSegmentInterleave=1, TDMIterateMode=1),
     _c("B_bf16_lsi_window", "B", "bf16", DepthU=512, VectorWidthA=2, LDSSegmentInterleave=1, TDMIterateMode=1),
     _c("B_bf16_lsi_window_brot", "B", "bf16", DepthU=512, VectorWidthA=2, LDSSegmentInterleave=1,
-       LDSSegmentBRotate=1, TDMIterateMode=1),
+       LDSSegmentRotate=1, TDMIterateMode=1),
     # 32x16x128 WMMA (MX-F4 only) = two stacked 16x16x128: the 32-row operand reads two nO tiles per WMMA tile.
     # SourceSwap (default) makes it B, SourceSwap=False makes it A.
     _c("B_mxf4_32x16", "B", "mxf4", miMN=(32, 16)), _c("AB_mxf4_32x16", "AB", "mxf4", miMN=(32, 16)),

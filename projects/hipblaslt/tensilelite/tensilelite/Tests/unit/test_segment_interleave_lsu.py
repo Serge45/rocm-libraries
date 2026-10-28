@@ -133,7 +133,7 @@ def test_lsu_solution_resolves_interleave(derive, name):
     sol, out = _derive_lsu(derive, 1, name)
     assert sol["Valid"], out
     assert sol["LocalSplitU"] > 1 and sol["NumWaves"] == 4
-    assert sol["LDSSegmentInterleave"] == 1 and sol["LDSSegmentBRotate"] == 0
+    assert sol["LDSSegmentInterleave"] == 1 and sol["LDSSegmentRotate"] == 0
     assert bool(sol["LDSSegInterleaveOffsets"].get("pairedBuffers")) is name.endswith("_paired")
 
 
