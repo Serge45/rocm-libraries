@@ -709,7 +709,7 @@ def test_brotate_mx_applies_on_full_wave_split():
         assert b_rotate_reason(s) is None
         assert mxsbRotateSplit(s)
     assert not mxsbRotateSplit(_brot_mx_state())
-    assert not mxsbRotateSplit(_brot_mx_state(MatrixInstN=32, LDSSegmentRotate=0))
+    assert not mxsbRotateSplit(_brot_mx_state(MatrixInstN=32, LDSSegmentRotate=0, LDSSegRotateB=False))
 
 def test_brotate_mx_rejects_full_wave_unsupported():
     assert "even" in b_rotate_reason(_brot_mx_state(MatrixInstN=32, VectorWidthB=8))

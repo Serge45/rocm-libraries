@@ -1161,8 +1161,8 @@ def test_contiguous_a_with_original_b_and_rotate(derive, tile, width, half_plr, 
     assert sol["StoreVectorWidth"] == (1 if source_swap else 8)
     assert sol["VectorWidthB"] == width_b
     if rotate:
-        from tensilelite.SolutionStructs.segment_interleave import b_rotate_reason
-        assert b_rotate_reason(sol._state) is None
+        from tensilelite.SolutionStructs.segment_interleave import rotate_reason
+        assert rotate_reason(sol._state, False, True) is None
 
 
 @pytest.mark.parametrize("source_swap,store_width,valid", [
@@ -1301,8 +1301,8 @@ def test_contiguous_a_mx_selects_scale_layout_and_preserves_b_rotate(derive, til
     assert scale_a == ({"vectorWidth": 1, "numGroups": 3} if tile == 6 else None)
     assert LocalReadMFMA.getMxsTileSpanInfo(rotated, "MXSB", 1, caps) == {
         "vectorWidth": 4, "numGroups": 1}
-    from tensilelite.SolutionStructs.segment_interleave import b_rotate_reason
-    assert b_rotate_reason(rotated._state) is None
+    from tensilelite.SolutionStructs.segment_interleave import rotate_reason
+    assert rotate_reason(rotated._state, False, True) is None
 
 
 @pytest.mark.parametrize("source_swap", [False, True])
@@ -1323,8 +1323,8 @@ def test_mxsa_split_preserves_b_rotate_encoding_across_segment_boundary(derive, 
     assert ab_bytes + offsets["mxsaHalfBytes"] > 65536
     assert offsets["readStrideBytesB"] == 65536
     assert offsets["writeStrideBytes"] != offsets["readStrideBytesB"]
-    from tensilelite.SolutionStructs.segment_interleave import b_rotate_reason
-    assert b_rotate_reason(sol._state) is None
+    from tensilelite.SolutionStructs.segment_interleave import rotate_reason
+    assert rotate_reason(sol._state, False, True) is None
 
 
 @pytest.mark.parametrize("source_swap", [False, True])

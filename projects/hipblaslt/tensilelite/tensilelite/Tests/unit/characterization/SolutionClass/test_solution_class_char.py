@@ -70,7 +70,7 @@ def test_contiguous_a_layout_keeps_default_names(solution, naming, split_gsu, b_
     legacy_state = deepcopy(state)
     disabled = naming(state, split_gsu)
     assert "_WTCA" not in disabled
-    assert ("_LDSSBR1" in disabled) == bool(b_rotate)
+    assert ("_LDSSR1" in disabled) == bool(b_rotate)
     assert state == legacy_state
 
     state["WaveTileContiguousA"] = False
