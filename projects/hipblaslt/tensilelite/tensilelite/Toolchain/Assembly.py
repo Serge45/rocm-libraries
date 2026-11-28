@@ -41,6 +41,7 @@ from ..CustomKernels import validateCustomKernelMetadata
 from ..SolutionStructs import Solution
 
 from .Component import Assembler, Linker, Bundler
+from . import ICachePlacement
 
 class AssemblyToolchain(NamedTuple):
    assembler: Assembler
@@ -90,6 +91,12 @@ def validateCustomKernelMetadataAtBuild(kernels, directory=None):
 def _linkAndBundle(linker, bundler, compress, linkThreads, job):
     """Links one code object, then bundles it or moves it into place."""
     objFiles, coFileRaw, coFile, gfx = job
+    if globalParameters["ICacheAwarePlacement"] and ICachePlacement.appliesTo(gfx):
+        try:
+            objFiles, padded, padBytes = ICachePlacement.placeObjects(linker.path, gfx, objFiles, Path(coFileRaw).parent)
+            print2(f"I-cache placement for {Path(coFile).name}: padded {padded} kernels, {padBytes // 1024} KiB")
+        except (ValueError, OSError, subprocess.CalledProcessError) as e:
+            printWarning(f"I-cache placement skipped for {Path(coFile).name}: {e}")
     linker(objFiles, str(coFileRaw), threads=linkThreads)
     if compress:
         bundler.compress(str(coFileRaw), str(coFile), gfx)

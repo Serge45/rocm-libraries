@@ -401,6 +401,9 @@ globalParameters["AsmDebug"] = (
     False  # Set to True to keep debug information for compiled code objects
 )
 globalParameters["ValidateMetadata"] = False  # Set to True to validate custom.config metadata at build time
+# gfx1250: at link time, pad in front of kernels whose hot code would overload I-cache sets at their address
+# (Toolchain/ICachePlacement.py; CPU only). Adds ~1-2% code size; set to False to link in plain order.
+globalParameters["ICacheAwarePlacement"] = True
 
 globalParameters["UseEffLike"] = True  # Set to False to use winnerGFlops as the performance metric
 
