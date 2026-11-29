@@ -154,7 +154,9 @@
     X(ClusterBarrierRule3SignalLeadCycles, int, -1)                                                \
     X(ReduceClusterBarrierPerLoop, int, -1)                                                        \
     X(TensorLoadWmmaSpace, int, -1) /* <0 unset; 0 = off; >0 = WMMA windows of exclusive space */  \
-    X(TensorLoadDsLoadGapCycles, int, -1) /* <0 unset; 0 = off; >0 = extra gap cycles */
+    X(TensorLoadDsLoadGapCycles, int, -1) /* <0 unset; 0 = off; >0 = extra gap cycles */ \
+    X(SwInstructionPrefetchEntryWindowBytes, int, 0) /* rel SW prefetch: cover [0, N) at entry; 0 = off */ \
+    X(SwInstructionPrefetchMinSpacingBytes, int, 0)  /* rel SW prefetch: drop a hint < N B after the last */
 
 namespace stinkytofu {
 /**

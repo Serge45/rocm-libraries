@@ -12,6 +12,8 @@
 #include <random>
 #include <sstream>
 #include <string>
+#include <utility>
+#include <vector>
 
 #include "TestHelpers.hpp"
 #include "stinkytofu/analysis/AnalysisRegistration.hpp"
@@ -421,4 +423,110 @@ TEST_F(SwInstructionPrefetchRelDynamicPassTest,
         /*allowSwPrefetchInsertion=*/true);
     EXPECT_GE(inserted, 1);
     EXPECT_EQ(countPrefetchInstPcRel(*bb), inserted);
+}
+
+// ---- entry window / minimum spacing -------------------------------------------------------------
+
+namespace {
+StinkyInstruction* createSNop0(BasicBlock* bb, GfxArchID arch) {
+    AsmIRBuilder builder(*bb, arch);
+    StinkyInstruction* inst = builder.create(getMCIDByUOp(GFX::s_nop, arch));
+    inst->addSrcReg(StinkyRegister(0));
+    return inst;
+}
+
+/// Real instructions of \p bb in order (labels skipped), as (mnemonic, first src literal or 0).
+std::vector<std::pair<std::string, int>> realInsts(const BasicBlock& bb) {
+    std::vector<std::pair<std::string, int>> out;
+    for (auto it = bb.begin(); it != bb.end(); ++it) {
+        const IRBase* n = it.getNodePtr();
+        if (n->getType() != IRBase::IRType::StinkyTofu) continue;
+        const StinkyInstruction& inst = *cast<StinkyInstruction>(n);
+        if (inst.getUnifiedOpcode() == GFX::LABEL) continue;
+        const char* m = inst.getHwInstDesc() ? inst.getHwInstDesc()->mnemonic : nullptr;
+        if (m == nullptr) continue;
+        int lit = 0;
+        if (std::strcmp(m, "s_prefetch_inst_pc_rel") == 0) lit = inst.getSrcReg(0).literalInt;
+        out.emplace_back(m, lit);
+    }
+    return out;
+}
+
+int runRelDynamic(Function& func, const GemmTileConfig& cfg, int entryWindow, int minSpacing) {
+    PassManager pm;
+    registerAllAnalyses(pm.getAnalysisManager());
+    pm.setGemmTileConfig(cfg);
+    pm.addPass(createSwInstructionPrefetchRelDynamicPass(std::string{}, true, entryWindow, minSpacing));
+    pm.run(func);
+    int c = 0;
+    for (BasicBlock& b : func) c += countPrefetchInstPcRel(b);
+    return c;
+}
+}  // namespace
+
+// The entry window goes right after the two-instruction MODE.SCALAR_PREFETCH_EN slot and each hint
+// targets kernel byte 4096*k: koffset = 4096*k - (own PC).
+TEST_F(SwInstructionPrefetchRelDynamicPassTest, EntryWindow_AfterSlot_TargetsKernelStart) {
+    {
+        AsmIRBuilder builder(*bb, arch);
+        builder.createLabel(std::string(kSwPrefetchEnableSlotLabel));
+    }
+    createSNop0(bb, arch);
+    createSNop0(bb, arch);
+    for (int i = 0; i < 100; ++i) createVAddInBlock(bb, arch, 0, 1, 2);  // small kernel (< P(0))
+
+    EXPECT_EQ(runRelDynamic(*func, gemmConfig, 32640, 0), 8);
+    const auto insts = realInsts(*bb);
+    ASSERT_GE(insts.size(), 10u);
+    EXPECT_EQ(insts[0].first, "s_nop");
+    EXPECT_EQ(insts[1].first, "s_nop");
+    for (int k = 0; k < 8; ++k) {
+        EXPECT_EQ(insts[2 + k].first, "s_prefetch_inst_pc_rel");
+        const int pc = 8 + 8 * k;  // two 4-byte s_nop, then 8-byte hints
+        EXPECT_EQ(insts[2 + k].second, 4096 * k - pc) << "hint " << k;
+    }
+}
+
+TEST_F(SwInstructionPrefetchRelDynamicPassTest, EntryWindow_NoSlot_GoesBeforeFirstInstruction) {
+    for (int i = 0; i < 10; ++i) createVAddInBlock(bb, arch, 0, 1, 2);
+    EXPECT_EQ(runRelDynamic(*func, gemmConfig, 8192, 0), 2);
+    const auto insts = realInsts(*bb);
+    ASSERT_GE(insts.size(), 2u);
+    EXPECT_EQ(insts[0].first, "s_prefetch_inst_pc_rel");
+    EXPECT_EQ(insts[0].second, 0);
+    EXPECT_EQ(insts[1].first, "s_prefetch_inst_pc_rel");
+    EXPECT_EQ(insts[1].second, 4096 - 8);
+}
+
+TEST_F(SwInstructionPrefetchRelDynamicPassTest, EntryWindow_OffByDefault) {
+    for (int i = 0; i < 10; ++i) createVAddInBlock(bb, arch, 0, 1, 2);
+    EXPECT_EQ(runRelDynamic(*func, gemmConfig, 0, 0), 0);
+}
+
+// Block-dense code past P(0): the per-BB grid puts one hint at every block start. With a minimum
+// spacing, hints closer than that to the previous one are dropped.
+TEST_F(SwInstructionPrefetchRelDynamicPassTest, MinSpacing_DropsHintsAtCloseBlockStarts) {
+    auto build = [&](Function& f) {
+        BasicBlock* e = f.createBasicBlock("entry");
+        createVAddInBlock(e, arch, 0, 1, 2);
+        appendAlignDirective(e, 32632);
+        createVAddInBlock(e, arch, 0, 1, 2);
+        for (int b = 0; b < 12; ++b) {
+            BasicBlock* x = f.createBasicBlock("blk" + std::to_string(b));
+            for (int i = 0; i < 64; ++i) createVAddInBlock(x, arch, 0, 1, 2);  // 256 B per block
+        }
+    };
+    Function plain("sw_prefetch_spacing_plain");
+    setFunctionArch(plain, arch);
+    build(plain);
+    const int without = runRelDynamic(plain, gemmConfig, 0, 0);
+
+    Function spaced("sw_prefetch_spacing_on");
+    setFunctionArch(spaced, arch);
+    build(spaced);
+    const int with = runRelDynamic(spaced, gemmConfig, 0, 2048);
+
+    EXPECT_GT(without, 6) << "expected one hint per block start without spacing";
+    EXPECT_LT(with, without);
+    EXPECT_GE(with, 1);
 }
