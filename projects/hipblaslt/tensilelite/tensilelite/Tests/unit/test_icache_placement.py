@@ -141,7 +141,7 @@ def _link(tmp_path, gfx):
 
 def test_link_uses_the_placed_order_on_gfx1250(tmp_path, monkeypatch):
     monkeypatch.setitem(globalParameters, "ICacheAwarePlacement", True)
-    monkeypatch.setattr(P, "placeObjects", lambda clang, gfx, objs, d: (["align.o", *objs, "pad.o"], 1, 256))
+    monkeypatch.setattr(P, "placeObjects", lambda clang, gfx, objs, d, policy, reportPath: (["align.o", *objs, "pad.o"], 1, 256, 0))
     assert _link(tmp_path, "gfx1250") == ["align.o", "a.o", "b.o", "pad.o"]
 
 
@@ -189,10 +189,87 @@ def test_read_object_and_place_with_a_real_assembler(tmp_path):
     fobj = tmp_path / "f.o"
     subprocess.run([_clang(), "-x", "assembler", "--target=amdgcn-amd-amdhsa", "-mcpu=gfx1250",
                     "-mcode-object-version=5", "-c", str(filler), "-o", str(fobj)], check=True)
-    order, padded, padBytes = P.placeObjects(_clang(), "gfx1250", [str(fobj), str(obj)], tmp_path)
-    assert padded == 1 and padBytes > 0
+    order, padded, padBytes, swpf = P.placeObjects(_clang(), "gfx1250", [str(fobj), str(obj)], tmp_path)
+    assert padded == 1 and padBytes > 0 and swpf == 0
     elf = tmp_path / "out.elf"
     subprocess.run([_clang(), "--target=amdgcn-amd-amdhsa", "-o", str(elf), *order], check=True)
     nm = subprocess.run([str(Path(_clang()).with_name("llvm-nm")), str(elf)], capture_output=True, text=True).stdout
     kern = next(int(l.split()[0], 16) for l in nm.splitlines() if l.endswith(" kern"))
     assert P._KernelModel(info).cost(kern) == 0
+
+
+# ---- SCALAR_PREFETCH_EN slot (SwInstructionPrefetch) -------------------------------------------------------------
+
+def _entry(primary_after, slot=0x40, path="k.o"):
+    info = P.ObjectInfo(path, _SIZE, 256, dict(_LABELS_B0), set(), "kern", 0x100, slot)
+    return P.PlanEntry(info, 0, 0, 0, primary_after, primary_after)
+
+
+@pytest.mark.parametrize("policy, primary_after, slot, expected", [
+    ("never", 5, 0x40, False), ("always", 0, 0x40, True), ("if-unresolved", 0, 0x40, False),
+    ("if-unresolved", 3, 0x40, True), ("always", 3, None, False), ("if-unresolved", 3, None, False)])
+def test_sw_prefetch_policy(policy, primary_after, slot, expected):
+    assert P.swPrefetchEnabled(_entry(primary_after, slot), policy) is expected
+
+
+def test_unknown_policy_is_rejected():
+    with pytest.raises(ValueError):
+        P.swPrefetchEnabled(_entry(1), "sometimes")
+
+
+def test_plan_reports_costs_before_and_after():
+    e = P.plan([_filler(0x26300), _kernel()])[1]
+    assert e.costBefore > 0 and e.costAfter == 0 and e.primaryAfter == 0 and e.pad > 0
+
+
+def test_patched_copy_changes_only_the_slot(tmp_path):
+    raw = bytearray(b"\x7fELF" + bytes(0x200))
+    raw[0x100 + 0x40:0x100 + 0x48] = P._SLOT_NOPS
+    src = tmp_path / "k.o"; src.write_bytes(bytes(raw))
+    info = P.ObjectInfo(str(src), 0x100, 256, {}, set(), "kern", 0x100, 0x40)
+    out = Path(P._patchedCopy(info, tmp_path)).read_bytes()
+    assert out[0x140:0x148] == P._SLOT_SETREG
+    assert out[:0x140] == bytes(raw[:0x140]) and out[0x148:] == bytes(raw[0x148:])
+    assert src.read_bytes() == bytes(raw)                    # the original object is not modified
+
+
+def test_report_lists_every_object(tmp_path):
+    entries = [P.PlanEntry(P.ObjectInfo("a.o", 1, 256, {}, set(), "ka", 0, 0x10), 0, 0, 0, 0, 0),
+               P.PlanEntry(P.ObjectInfo("b.o", 1, 256, {}, set(), "kb", 0, None), 512, 0, 7, 3, 2)]
+    rep = tmp_path / "x.csv"
+    P.writeReport(str(rep), entries, enabled={"a.o"})
+    rows = rep.read_text().splitlines()
+    assert rows[0].startswith("object,kernel,pad_bytes")
+    assert rows[1] == "a.o,ka,0,0,0,0,on" and rows[2] == "b.o,kb,512,7,3,2,none"
+
+
+def _asm(src_text, path, tmp_path):
+    src = tmp_path / (path + ".s"); src.write_text(src_text)
+    obj = tmp_path / (path + ".o")
+    subprocess.run([_clang(), "-x", "assembler", "--target=amdgcn-amd-amdhsa", "-mcpu=gfx1250",
+                    "-mcode-object-version=5", "-c", str(src), "-o", str(obj)], check=True)
+    return str(obj)
+
+
+@pytest.mark.skipif(_clang() is None, reason="needs the ROCm clang to assemble a gfx1250 object")
+@pytest.mark.parametrize("policy, at_slow_address, expect_setreg", [
+    ("never", True, False), ("always", False, True), ("if-unresolved", False, False)])
+def test_slot_is_written_in_the_linked_code_object(tmp_path, policy, at_slow_address, expect_setreg):
+    hdr = '.amdgcn_target "amdgcn-amd-amdhsa--gfx1250"\n.text\n.p2align 8\n'
+    kern = (hdr + ".globl kern\n.type kern,@function\nkern:\nlabel_SwPrefetchEnable:\n  s_nop 0\n  s_nop 0\n"
+            "label_openLoopL:\n  .rept 64\n  s_nop 1\n  .endr\nlabel_Summation_End_0:\n  s_endpgm\n")
+    objs = ([_asm(hdr + ".rept 0x26300 / 4\n  s_nop 1\n.endr\n", "f", tmp_path)] if at_slow_address else []) + \
+           [_asm(kern, "k", tmp_path)]
+    info = P.readObject(objs[-1])
+    assert info.kernel == "kern" and info.slot == 0
+    order, _, _, swpf = P.placeObjects(_clang(), "gfx1250", objs, tmp_path, policy=policy,
+                                        reportPath=str(tmp_path / "r.csv"))
+    assert swpf == int(expect_setreg)
+    assert (tmp_path / "r.csv").read_text().splitlines()[-1].endswith("on" if expect_setreg else "off")
+    elf = tmp_path / "out.elf"
+    subprocess.run([_clang(), "--target=amdgcn-amd-amdhsa", "-o", str(elf), *order], check=True)
+    dis = subprocess.run([str(Path(_clang()).with_name("llvm-objdump")), "-d", "--mcpu=gfx1250", str(elf)],
+                         capture_output=True, text=True).stdout
+    # the test kernel contains no other setreg
+    assert ("s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 24, 1), 1" in dis) == expect_setreg
+    assert dis.count("s_nop 0") == (0 if expect_setreg else 2)

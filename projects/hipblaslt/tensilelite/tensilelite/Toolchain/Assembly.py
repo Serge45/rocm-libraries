@@ -93,8 +93,11 @@ def _linkAndBundle(linker, bundler, compress, linkThreads, job):
     objFiles, coFileRaw, coFile, gfx = job
     if globalParameters["ICacheAwarePlacement"] and ICachePlacement.appliesTo(gfx):
         try:
-            objFiles, padded, padBytes = ICachePlacement.placeObjects(linker.path, gfx, objFiles, Path(coFileRaw).parent)
-            print2(f"I-cache placement for {Path(coFile).name}: padded {padded} kernels, {padBytes // 1024} KiB")
+            objFiles, padded, padBytes, swpf = ICachePlacement.placeObjects(
+                linker.path, gfx, objFiles, Path(coFileRaw).parent,
+                policy=globalParameters["ICacheSwPrefetchPolicy"], reportPath=str(coFileRaw) + ".icache.csv")
+            print2(f"I-cache placement for {Path(coFile).name}: padded {padded} kernels, {padBytes // 1024} KiB, "
+                   f"SW prefetch enabled in {swpf}")
         except (ValueError, OSError, subprocess.CalledProcessError) as e:
             printWarning(f"I-cache placement skipped for {Path(coFile).name}: {e}")
     linker(objFiles, str(coFileRaw), threads=linkThreads)

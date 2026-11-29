@@ -19,8 +19,16 @@ output .text start 512 KiB aligned), and a kernel is moved forward by a multiple
 its weighted cost.  Moving a kernel shifts everything after it, so kernels are planned in address order.  Layout is
 predicted from the objects themselves (ld.lld concatenates the .text input sections in command-line order at their
 alignment), so no trial link is needed.  Planning is pure Python and takes ~1-2 ms per kernel.
+
+Software instruction prefetch: kernels built with SwInstructionPrefetch carry an 8-byte slot (two s_nop) after
+label_SwPrefetchEnable (KernelWriter.swPrefetchEnableSlot).  Placement decides per kernel, after it knows the final
+address, whether to write `s_setreg_imm32_b32 hwreg(1,24,1), 1` (MODE.SCALAR_PREFETCH_EN) into it; without it the
+prefetch instructions are no-ops.  Policies: "never" (default), "if-unresolved" (only kernels whose main-case
+I-cache cost is still > 0 after placement), "always".  The slot does not change the size, so the decision cannot
+disturb the placement.  A CSV report of the per-kernel padding, costs and prefetch decision can be written.
 """
 
+import csv
 import os
 import re
 import struct
@@ -44,6 +52,11 @@ _VARIANTS = (("B0", False, 10), ("B0", True, 1), ("B1", False, 2))
 _NOP_LINE = b"\x00\x00\x80\xbf" * (LINE // 4)   # s_nop 0, the assembler's code alignment fill
 _ZERO_LINE = bytes(LINE)
 
+SW_PREFETCH_SLOT_LABEL = "label_SwPrefetchEnable"
+_SLOT_NOPS = b"\x00\x00\x80\xbf" * 2                    # s_nop 0; s_nop 0
+_SLOT_SETREG = struct.pack("<II", 0xB9800601, 0x00000001)  # s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 24, 1), 1
+SW_PREFETCH_POLICIES = ("never", "if-unresolved", "always")
+
 
 def appliesTo(gfx: str) -> bool:
     """Whether the placement model is valid for this compiler target (gfx1250 and its steppings)."""
@@ -53,10 +66,14 @@ def appliesTo(gfx: str) -> bool:
 class ObjectInfo:
     """What placement needs from one kernel object: .text size/alignment, label offsets and padding lines."""
 
-    __slots__ = ("path", "size", "align", "labels", "padLines")
+    __slots__ = ("path", "size", "align", "labels", "padLines", "kernel", "textOffset", "slot")
 
-    def __init__(self, path: str, size: int, align: int, labels: Dict[str, int], padLines: set):
+    def __init__(self, path: str, size: int, align: int, labels: Dict[str, int], padLines: set,
+                 kernel: str = "", textOffset: int = 0, slot: Optional[int] = None):
         self.path, self.size, self.align, self.labels, self.padLines = path, size, align, labels, padLines
+        self.kernel = kernel          # the kernel's global function symbol
+        self.textOffset = textOffset  # file offset of .text
+        self.slot = slot              # .text offset of the SCALAR_PREFETCH_EN slot (verified two s_nop), or None
 
 
 def readObject(path: str) -> ObjectInfo:
@@ -84,20 +101,26 @@ def _readObject(path: str) -> ObjectInfo:
     text = names.index(".text")
     _, _, _, _, toff, tsize, _, _, talign, _ = sh[text]
     labels: Dict[str, int] = {}
+    kernel = ""
     for s in sh:
         if s[1] != 2:      # SHT_SYMTAB
             continue
         _, _, _, _, soff, ssize, slink, _, _, sent = s
         stroff = sh[slink][4]
         for j in range(ssize // sent):
-            stName, _, _, stShndx, stValue, _ = struct.unpack_from("<IBBHQQ", d, soff + j * sent)
+            stName, stInfo, _, stShndx, stValue, _ = struct.unpack_from("<IBBHQQ", d, soff + j * sent)
             if stShndx == text:
                 name = cstr(stroff + stName)
                 if name.startswith("label_"):
                     labels.setdefault(name, stValue)
+                elif (stInfo >> 4) == 1 and (stInfo & 15) == 2 and not kernel:     # GLOBAL FUNC
+                    kernel = name
     data = d[toff:toff + tsize]
     padLines = {i // LINE for i in range(0, tsize - LINE + 1, LINE) if data[i:i + LINE] in (_NOP_LINE, _ZERO_LINE)}
-    return ObjectInfo(path, tsize, max(talign, 1), labels, padLines)
+    slot = labels.get(SW_PREFETCH_SLOT_LABEL)
+    if slot is not None and data[slot:slot + 8] not in (_SLOT_NOPS, _SLOT_SETREG):
+        slot = None                    # not the expected 8-byte slot: never touch it
+    return ObjectInfo(path, tsize, max(talign, 1), labels, padLines, kernel, toff, slot)
 
 
 def _epilogue(labels: Dict[str, int], beta: str) -> Optional[str]:
@@ -159,19 +182,37 @@ class _KernelModel:
             total += w * sum(c - WAYS for c in o if c > WAYS)
         return total
 
+    def primaryCost(self, startAddr: int) -> int:
+        """Unweighted cost of the main case only (beta == 0, no edge workgroups)."""
+        base = startAddr // LINE
+        occ = [0] * 128
+        for l in self.common + self.extras[0][0]:
+            occ[_SET[(l + base) & 4095]] += 1
+        return sum(c - WAYS for c in occ if c > WAYS)
+
 
 def _alignUp(x: int, a: int) -> int:
     return -(-x // a) * a
 
 
-def planPadding(objects: Sequence[ObjectInfo], maxPad: int = MAX_PAD) -> Dict[str, int]:
-    """Bytes of padding to insert before each object (only non-zero entries); objects are in link order and the output
-    .text starts 512 KiB aligned."""
-    pos, pads = 0, {}
+class PlanEntry:
+    """Placement decision for one object (link order); costs follow the module docstring's model."""
+
+    __slots__ = ("info", "pad", "start", "costBefore", "costAfter", "primaryAfter")
+
+    def __init__(self, info, pad, start, costBefore, costAfter, primaryAfter):
+        self.info, self.pad, self.start = info, pad, start
+        self.costBefore, self.costAfter, self.primaryAfter = costBefore, costAfter, primaryAfter
+
+
+def plan(objects: Sequence[ObjectInfo], maxPad: int = MAX_PAD) -> List[PlanEntry]:
+    """Per-object padding and costs; objects are in link order and the output .text starts 512 KiB aligned."""
+    pos, out = 0, []
     for info in objects:
         start0 = _alignUp(pos, info.align)
         model = _KernelModel(info)
-        best, bestCost = 0, model.cost(start0)
+        before = model.cost(start0)
+        best, bestCost = 0, before
         if bestCost:
             for pad in range(GRAN, maxPad, GRAN):
                 c = model.cost(_alignUp(start0 + pad, info.align))
@@ -179,11 +220,47 @@ def planPadding(objects: Sequence[ObjectInfo], maxPad: int = MAX_PAD) -> Dict[st
                     best, bestCost = pad, c
                     if c == 0:
                         break
-        if best:
-            pads[info.path] = best
-            start0 = _alignUp(start0 + best, info.align)
-        pos = start0 + info.size
-    return pads
+        start = _alignUp(start0 + best, info.align) if best else start0
+        out.append(PlanEntry(info, best, start, before, bestCost, model.primaryCost(start)))
+        pos = start + info.size
+    return out
+
+
+def planPadding(objects: Sequence[ObjectInfo], maxPad: int = MAX_PAD) -> Dict[str, int]:
+    """Bytes of padding to insert before each object (only non-zero entries)."""
+    return {e.info.path: e.pad for e in plan(objects, maxPad) if e.pad}
+
+
+def swPrefetchEnabled(entry: PlanEntry, policy: str) -> bool:
+    """Whether the kernel's SCALAR_PREFETCH_EN slot gets the setreg under the given policy."""
+    if policy not in SW_PREFETCH_POLICIES:
+        raise ValueError(f"unknown ICacheSwPrefetchPolicy {policy!r} (expected one of {SW_PREFETCH_POLICIES})")
+    if entry.info.slot is None or policy == "never":
+        return False
+    return policy == "always" or entry.primaryAfter > 0
+
+
+def _patchedCopy(info: ObjectInfo, workDir: Path) -> str:
+    """Copy of the object with the setreg written into its SCALAR_PREFETCH_EN slot (the original stays untouched)."""
+    d = bytearray(Path(info.path).read_bytes())
+    at = info.textOffset + info.slot
+    d[at:at + 8] = _SLOT_SETREG
+    out = Path(workDir) / (Path(info.path).stem + ".swpf.o")
+    tmp = out.with_name(out.name + f".{os.getpid()}.{threading.get_ident()}")
+    tmp.write_bytes(bytes(d))
+    os.replace(tmp, out)
+    return str(out)
+
+
+def writeReport(path: str, entries: Sequence[PlanEntry], enabled: set):
+    """CSV: one row per object in link order."""
+    with open(path, "w", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(["object", "kernel", "pad_bytes", "cost_unplaced", "cost_placed", "main_case_cost_placed",
+                    "sw_prefetch"])
+        for e in entries:
+            sw = "none" if e.info.slot is None else ("on" if e.info.path in enabled else "off")
+            w.writerow([Path(e.info.path).name, e.info.kernel, e.pad, e.costBefore, e.costAfter, e.primaryAfter, sw])
 
 
 _helperLock = threading.Lock()
@@ -219,15 +296,24 @@ def _helperObjects(clangPath: str, gfx: str, coVersion: int, outDir: Path) -> Tu
     return objs[0], objs[1]
 
 
-def placeObjects(clangPath: str, gfx: str, objFiles: List[str], workDir: Path) -> Tuple[List[str], int, int]:
-    """Returns (link order with the alignment and padding objects inserted, padded kernel count, padding bytes)."""
+def placeObjects(clangPath: str, gfx: str, objFiles: List[str], workDir: Path, policy: str = "never",
+                 reportPath: Optional[str] = None) -> Tuple[List[str], int, int, int]:
+    """Returns (link order with the alignment / padding objects inserted and SW-prefetch-enabled copies substituted,
+    padded kernel count, padding bytes, kernels with SW prefetch enabled)."""
+    if policy not in SW_PREFETCH_POLICIES:
+        raise ValueError(f"unknown ICacheSwPrefetchPolicy {policy!r} (expected one of {SW_PREFETCH_POLICIES})")
     infos = [readObject(o) for o in objFiles]
-    pads = planPadding(infos)
-    if not pads:
-        return list(objFiles), 0, 0
+    entries = plan(infos)
+    pads = {e.info.path: e.pad for e in entries if e.pad}
+    enabled = {e.info.path for e in entries if swPrefetchEnabled(e, policy)}
+    if reportPath:
+        writeReport(reportPath, entries, enabled)
+    if not pads and not enabled:
+        return list(objFiles), 0, 0, 0
     alignObj, padObj = _helperObjects(clangPath, gfx, _codeObjectVersion(objFiles[0]), Path(workDir))
     order = [alignObj]
-    for o in objFiles:
+    for e in entries:
+        o = e.info.path
         # The padding object has no symbols, so listing it repeatedly is legal.
-        order += [padObj] * (pads.get(o, 0) // GRAN) + [o]
-    return order, len(pads), sum(pads.values())
+        order += [padObj] * (pads.get(o, 0) // GRAN) + [_patchedCopy(e.info, workDir) if o in enabled else o]
+    return order, len(pads), sum(pads.values()), len(enabled)

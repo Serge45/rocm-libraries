@@ -5497,6 +5497,26 @@ class KernelWriter(PersistentKernelState, StreamKKernelState, metaclass=abc.ABCM
   ##############################################################################
   # Kernel Body - Subtiled version
   ##############################################################################
+  def swPrefetchEnableSlot(self, kernel):
+    """gfx1250: s_prefetch_inst[_pc_rel] is a no-op unless MODE.SCALAR_PREFETCH_EN (hwreg 1, bit 24) is set, and
+    in steady state the hardware leaves it clear. When software instruction prefetch is enabled, reserve an 8-byte
+    slot (two s_nop) after label_SwPrefetchEnable; the link-time I-cache placement (Toolchain/ICachePlacement.py)
+    writes `s_setreg_imm32_b32 hwreg(1,24,1), 1` into it for the kernels its policy enables. Left as nops, the
+    kernel behaves as without the slot."""
+    module = Module("SwPrefetchEnableSlot")
+    if self.states.version != (12, 5, 0):
+      return module
+    swpRelEn, swpAbsEn = resolveSwInstructionPrefetch(
+        kernel.get("SwInstructionPrefetch", SW_INSTRUCTION_PREFETCH_AUTO),
+        True,
+        bool(isPersistent(kernel)),
+        kernel["ProblemType"]["DataType"].isDouble())
+    if swpRelEn or swpAbsEn:
+      module.add(Label("SwPrefetchEnable", "slot for s_setreg_imm32_b32 hwreg(1,24,1), 1 (see ICachePlacement)"))
+      module.add(SNop(waitState=0, comment="SCALAR_PREFETCH_EN slot"))
+      module.add(SNop(waitState=0, comment="SCALAR_PREFETCH_EN slot"))
+    return module
+
   def kernelBodySubtile(self, kernel, tensorParametersA, tensorParametersB):
     # Store tensor params so emitter can access them for TDM descriptor reprogramming
     self.tPA = tensorParametersA
@@ -5525,6 +5545,7 @@ class KernelWriter(PersistentKernelState, StreamKKernelState, metaclass=abc.ABCM
 
     module = Module("body")
     module.add(Label("ASM_Start", "Main body of the asm kernel"))
+    module.add(self.swPrefetchEnableSlot(kernel))
     module.add(self.defineAndResources(kernel, tensorParametersA, tensorParametersB, tPM))
 
     # Initialize stream-k loop
@@ -7170,6 +7191,7 @@ class KernelWriter(PersistentKernelState, StreamKKernelState, metaclass=abc.ABCM
 
     module = Module("body")
     module.add(Label("ASM_Start", "Main body of the asm kernel"))
+    module.add(self.swPrefetchEnableSlot(kernel))
     module.add(self.defineAndResources(kernel, tensorParametersA, tensorParametersB, tPM))
     module.add(self.disableWmmaArbStall(kernel))
 

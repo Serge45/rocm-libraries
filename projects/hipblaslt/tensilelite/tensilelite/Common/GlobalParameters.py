@@ -404,6 +404,11 @@ globalParameters["ValidateMetadata"] = False  # Set to True to validate custom.c
 # gfx1250: at link time, pad in front of kernels whose hot code would overload I-cache sets at their address
 # (Toolchain/ICachePlacement.py; CPU only). Adds ~1-2% code size; set to False to link in plain order.
 globalParameters["ICacheAwarePlacement"] = True
+# Per kernel, write MODE.SCALAR_PREFETCH_EN into the SwInstructionPrefetch slot at link time (only with
+# ICacheAwarePlacement): "never" (default; prefetch instructions stay no-ops, as before), "if-unresolved"
+# (kernels whose I-cache cost stays > 0 after placement), "always". With the current StinkyTofu prefetch
+# enabling it was measured slower; "if-unresolved" is meant for the improved (entry + deduplicated) prefetch.
+globalParameters["ICacheSwPrefetchPolicy"] = "never"
 
 globalParameters["UseEffLike"] = True  # Set to False to use winnerGFlops as the performance metric
 
