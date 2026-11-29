@@ -273,3 +273,42 @@ def test_slot_is_written_in_the_linked_code_object(tmp_path, policy, at_slow_add
     # the test kernel contains no other setreg
     assert ("s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 24, 1), 1" in dis) == expect_setreg
     assert dis.count("s_nop 0") == (0 if expect_setreg else 2)
+
+
+# ---- edge workgroups -----------------------------------------------------------------------------------------------
+
+# VW1 epilogues put _Else and _Then at the NonEdgeEnd address; the edge code then runs to the next GW block.
+_LABELS_VW1 = {
+    "label_openLoopL": 0x2E28,
+    "label_Summation_End_2": 0x7798,
+    "label_GW_B0_MB": 0x7C00,
+    "label_GW_B0_GSU1": 0xF584,
+    "label_GW_B0_FD0_VW1_GSU1_NonEdge": 0xF624,
+    "label_GW_B0_FD0_VW1_GSU1_NonEdgeEnd": 0x14E94,
+    "label_GW_B0_FD0_VW1_GSU1_Else": 0x14E94,
+    "label_GW_B0_FD0_VW1_GSU1_Then": 0x14E94,
+    "label_DeferredReturnDir": 0x18000,
+    "label_GW_B1_GSU1": 0x1C000,
+    "label_KernelEnd": 0x30000,
+}
+
+
+def test_vw1_edge_path_runs_to_the_next_gw_block():
+    assert P.hotBlocks(_LABELS_VW1, "B0", edge=True)[-1] == (0x14E94, 0x1C000)
+
+
+def test_edge_only_replaces_the_nonedge_path():
+    union = P.hotBlocks(_LABELS_VW1, "B0", edge=True)
+    only = P.hotBlocks(_LABELS_VW1, "B0", edge=True, edgeOnly=True)
+    assert (0xF584, 0x14E94) in union and (0xF584, 0x14E94) not in only
+    assert (0xF584, 0xF624) in only                      # the epilogue dispatch still runs
+    assert only[-1] == union[-1] == (0x14E94, 0x1C000)
+
+
+def test_then_before_else_edge_path_is_unchanged():
+    assert P.hotBlocks(_LABELS, "B0", edge=True, edgeOnly=True)[-1] == (0x1AD20, 0x1E78C)
+
+
+def test_edge_workgroups_are_weighted_like_the_main_case():
+    weights = {(b, kind): w for b, kind, w in P._VARIANTS}
+    assert weights[("B0", "edge")] == weights[("B0", "nonedge")]

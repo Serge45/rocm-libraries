@@ -46,8 +46,11 @@ MAX_PAD = 16 * 1024   # the index repeats every 16 KiB of shift, apart from the 
 # Set of the line with index l (address bits 7..18 = the low 12 bits of the line index).
 _SET = [((l & 127) ^ (((l >> 7) & 31) << 2)) & 127 for l in range(4096)]
 
-# (beta, edge path included, weight): beta == 0 without edge workgroups is the most common case.
-_VARIANTS = (("B0", False, 10), ("B0", True, 1), ("B1", False, 2))
+# (beta, workgroup kind, weight): "nonedge" = prologue + loop + NonEdge epilogue; "edge" = the hot code of an edge
+# workgroup, which runs the edge epilogue path instead of the NonEdge one. Edge workgroups are few, but when the grid
+# fits in one wave the slowest (edge) workgroup sets the kernel time, so they weigh as much as the main case
+# (MT224x224x512, 896x13184x53504: 16 placements 130-155 us, Pearson 0.86 with the edge cost).
+_VARIANTS = (("B0", "nonedge", 10), ("B0", "edge", 10), ("B1", "nonedge", 2))
 
 _NOP_LINE = b"\x00\x00\x80\xbf" * (LINE // 4)   # s_nop 0, the assembler's code alignment fill
 _ZERO_LINE = bytes(LINE)
@@ -133,8 +136,10 @@ def _epilogue(labels: Dict[str, int], beta: str) -> Optional[str]:
     return cands[0][1] if cands else None
 
 
-def hotBlocks(labels: Dict[str, int], beta: str, edge: bool) -> List[Tuple[int, int]]:
-    """[start, end) offsets of the hot code of one kernel, from the TensileLite assembly labels."""
+def hotBlocks(labels: Dict[str, int], beta: str, edge: bool, edgeOnly: bool = False) -> List[Tuple[int, int]]:
+    """[start, end) offsets of the hot code of one kernel, from the TensileLite assembly labels.
+    edge: add the edge-workgroup epilogue path; edgeOnly: the hot code of an edge workgroup, which runs the edge path
+    instead of the NonEdge one (prologue, loop, epilogue dispatch, edge path)."""
     loop = labels.get("label_openLoopL", labels.get("label_LoopBeginL"))
     summ = min((a for n, a in labels.items() if n.startswith("label_Summation_End")), default=None)
     blocks = [(0, labels.get("label_PrologueEnd", loop)), (loop, summ)]
@@ -147,9 +152,19 @@ def hotBlocks(labels: Dict[str, int], beta: str, edge: bool) -> List[Tuple[int, 
         m = re.fullmatch(r"label_GW_(B\d)_.*_(\w+?)", base)
         head = labels.get(f"label_GW_{m.group(1)}_{m.group(2)}") if m else None
         ne = labels[base + "_NonEdge"]
-        blocks.append((head if head is not None and head <= ne else ne, labels[base + "_NonEdgeEnd"]))
+        headStart = head if head is not None and head <= ne else ne
+        if edge and edgeOnly:
+            blocks.append((headStart, ne))            # epilogue dispatch only
+        else:
+            blocks.append((headStart, labels[base + "_NonEdgeEnd"]))
         if edge:
-            blocks.append((labels.get(base + "_Then"), labels.get(base + "_Else")))
+            then, els = labels.get(base + "_Then"), labels.get(base + "_Else")
+            if then is not None and els is not None and els <= then:
+                # VW1 epilogues put _Else at (or before) _Then: the edge code runs from _Then to the next
+                # global-write block (or the kernel end).
+                ends = [a for n, a in labels.items() if a > then and (n.startswith("label_GW_") or n == "label_KernelEnd")]
+                els = min(ends, default=None)
+            blocks.append((then, els))
     return [(s, e) for s, e in blocks if s is not None and e is not None and e > s]
 
 
@@ -164,7 +179,8 @@ class _KernelModel:
     """Hot lines of one kernel, with the lines shared by all variants counted once."""
 
     def __init__(self, info: ObjectInfo):
-        sets = [(_hotLines(hotBlocks(info.labels, b, e), info.padLines), w) for b, e, w in _VARIANTS]
+        sets = [(_hotLines(hotBlocks(info.labels, b, kind == "edge", edgeOnly=kind == "edge"), info.padLines), w)
+                for b, kind, w in _VARIANTS]
         common = set.intersection(*[s for s, _ in sets])
         self.common = sorted(common)
         self.extras = [(sorted(s - common), w) for s, w in sets]
