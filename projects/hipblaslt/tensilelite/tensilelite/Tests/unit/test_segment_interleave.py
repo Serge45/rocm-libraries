@@ -1657,6 +1657,12 @@ def test_rotate_mx_rejects_unsupported_scale_layouts():
     s = _with_mx(_brot14_state(MIWaveTile=[8, 2], VectorWidthA=2, VectorWidthB=1), MXBlockA=32, MXBlockB=32)
     assert rotate_reason(s, False, True) is None
 
+def test_rotate_rejects_full_wave_mxsb_outside_2x2():
+    for build in (_brot41_state, _brot14_state):
+        s = _with_mx(build(MatrixInstN=32, DepthU=128), MXBlockB=32)
+        reason = b_rotate_reason(s)
+        assert reason is not None and "full-wave MXSB rotation needs MIWaveGroup [2,2]" in reason, (build.__name__, reason)
+
 def test_rotate_set_auto_prefers_b_when_mx_scales_cannot_follow_a():
     # nA = 4 is even, so without MX auto may take A+B; with MXBlockA the A scales need nA == 2.
     s = _with_mx(_brot14ab_state(LDSSegmentRotate=1, VectorWidthA=2), MXBlockA=32, MXBlockB=32)
