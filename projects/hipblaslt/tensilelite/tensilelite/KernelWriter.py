@@ -67,7 +67,7 @@ from .SolutionStructs import Solution, isPackedIndex
 from .SolutionStructs.Problem import isFusedA2A
 from .SolutionStructs.Utilities import getMiInputType, isSubtileIterateMode
 from .SolutionStructs.segment_interleave import num_components as segNumComponents, \
-  read_immediate_component_reach as segReadImmediateReach
+  read_immediate_component_reach as segReadImmediateReach, b_rotate_mid_group as segBRotateMidGroup
 from .AsmMemoryInstruction import MemoryInstruction
 from .Activation import ActivationModule
 from .Common import printWarning, roundUp, print2, DebugConfig, DataDirection, \
@@ -9415,6 +9415,9 @@ class KernelWriter(PersistentKernelState, StreamKKernelState, metaclass=abc.ABCM
         # B-rotate asserts exactly two B local-read addresses, which this exposes at 128 KiB extents.
         if kernel.get("LDSSegmentBRotate"):
           numVgprMultiplierB = (maxOffsetB + maxLDSConstOffset - 1) // maxLDSConstOffset
+          if segBRotateMidGroup(kernel):
+            assert numVgprMultiplierB == 2, "LDSSegmentBRotate: odd B vIdx count needs two component registers"
+            numVgprMultiplierB = 3
         else:
           numVgprMultiplierB = maxOffsetB // maxLDSConstOffset + 1
         readWindowsB = (kernel.get("LDSSegInterleaveOffsets") or {}).get("readAddressWindowsB")
@@ -10696,6 +10699,8 @@ class KernelWriter(PersistentKernelState, StreamKKernelState, metaclass=abc.ABCM
       # B-rotate: per-wave LocalReadAddrB+1 - LocalReadAddrB+0.
       # Defined here (not in defineVariableSgprs) because lraDeclareAddresses is emitted first.
       self.defineSgpr("BRotateLRDelta", 1)
+      if segBRotateMidGroup(kernel):
+        self.defineSgpr("BRotateMidDelta", 1)
       if mxsbRotateSplit(kernel):
         self.defineSgpr("MXSBRotateLRDelta", 1)
     if (kernel.get("LDSSegInterleaveOffsets") or {}).get("pairedBuffers"):
